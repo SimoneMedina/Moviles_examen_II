@@ -5,23 +5,19 @@ import 'package:flutter/foundation.dart';
 import '../models/app_user.dart';
 import '../models/auth_status.dart';
 import '../services/access_code_service.dart';
-import '../services/biometric_service.dart';
 import '../services/notification_service.dart';
 
 class AuthViewModel extends ChangeNotifier {
   AuthViewModel({
     required AccessCodeService codeService,
-    required BiometricService biometricService,
     required NotificationService notificationService,
   }) : _codes = codeService,
-       _biometric = biometricService,
        _notifications = notificationService;
 
   static const int maxAttempts = 3;
   static const int lockSeconds = 30;
 
   final AccessCodeService _codes;
-  final BiometricService _biometric;
   final NotificationService _notifications;
 
   AuthStatus _status = AuthStatus.initial;
@@ -36,13 +32,10 @@ class AuthViewModel extends ChangeNotifier {
   AuthStatus get status => _status;
   String? get message => _message;
   bool get isError => _isError;
-  int get failedAttempts => _failedAttempts;
   int get remainingAttempts => maxAttempts - _failedAttempts;
   int get lockRemaining => _lockRemaining;
   AppUser? get user => _user;
-  bool get isBusy =>
-      _status == AuthStatus.validatingCode ||
-      _status == AuthStatus.awaitingBiometric;
+  bool get isBusy => _status == AuthStatus.validatingCode;
 
   Future<void> submitCode(String rawCode) async {
     if (_status == AuthStatus.locked || isBusy) return;
@@ -71,73 +64,41 @@ class AuthViewModel extends ChangeNotifier {
     }
 
     _pendingUser = user;
-    await _runBiometricStage();
+    _status = AuthStatus.awaitingFace;
+    _setMessage('Código correcto. Ahora verifica tu rostro con la cámara.');
   }
 
-  Future<void> retryBiometric() async {
-    if (_pendingUser == null || isBusy || _status == AuthStatus.locked) return;
-    await _runBiometricStage();
+  void retryFace() {
+    if (_pendingUser == null || _status != AuthStatus.facePending) return;
+    _status = AuthStatus.awaitingFace;
+    _setMessage('Verifica tu rostro con la cámara.');
   }
 
-  Future<void> _runBiometricStage() async {
-    _status = AuthStatus.awaitingBiometric;
-    _setMessage(
-      'Código correcto. Verifica tu identidad con reconocimiento facial.',
-    );
-
-    final capability = await _biometric.checkCapability();
-
-    if (capability == BiometricCapability.none) {
-      await _completeLogin(
-        info: 'Este dispositivo no admite biometría; se usó solo el código.',
-      );
-      return;
-    }
-
-    if (capability == BiometricCapability.otherBiometric) {
-      _setMessage(
-        'Reconocimiento facial no disponible; se usará la biometría registrada.',
-      );
-    }
-
-    final result = await _biometric.authenticate(
-      reason: 'Verifica tu identidad para ingresar',
-    );
-
-    switch (result) {
-      case BiometricResult.success:
-        await _completeLogin();
-      case BiometricResult.rejected:
-        _status = AuthStatus.biometricPending;
-        _registerFailure('No se reconoció tu rostro.');
-      case BiometricResult.canceled:
-        _status = AuthStatus.biometricPending;
-        _setMessage(
-          'Verificación biométrica cancelada. Pulsa «Reintentar» para continuar.',
-          error: true,
-        );
-      case BiometricResult.lockedOut:
-        _status = AuthStatus.biometricPending;
-        _setMessage(
-          'Sensor biométrico bloqueado temporalmente. Inténtalo más tarde.',
-          error: true,
-        );
-      case BiometricResult.error:
-        _status = AuthStatus.biometricPending;
-        _setMessage(
-          'No se pudo completar la verificación biométrica. Reintenta.',
-          error: true,
-        );
-    }
-  }
-
-  Future<void> _completeLogin({String? info}) async {
+  Future<void> faceVerified() async {
     _user = _pendingUser;
     _pendingUser = null;
     _failedAttempts = 0;
     _status = AuthStatus.authenticated;
-    _setMessage(info ?? 'Autenticación completada.');
+    _setMessage('Autenticación completada.');
     await _notifications.showLoginSuccess();
+  }
+
+  void faceRejected(String reason) {
+    _status = AuthStatus.facePending;
+    _registerFailure(reason);
+  }
+
+  void faceUnavailable(String reason) {
+    _status = AuthStatus.facePending;
+    _setMessage(reason, error: true);
+  }
+
+  void faceCanceled() {
+    _status = AuthStatus.facePending;
+    _setMessage(
+      'Verificación facial cancelada. Pulsa «Reintentar» para continuar.',
+      error: true,
+    );
   }
 
   void _registerFailure(String reason) {

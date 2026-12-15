@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'services/access_code_service.dart';
-import 'services/biometric_service.dart';
 import 'services/notification_service.dart';
 import 'viewmodels/auth_viewmodel.dart';
+import 'views/face_check_view.dart';
 import 'views/home_view.dart';
 import 'views/login_view.dart';
 
@@ -18,7 +18,6 @@ Future<void> main() async {
     ChangeNotifierProvider(
       create: (_) => AuthViewModel(
         codeService: AccessCodeService(),
-        biometricService: BiometricService(),
         notificationService: notifications,
       ),
       child: const MyApp(),
@@ -41,6 +40,7 @@ class MyApp extends StatelessWidget {
       initialRoute: '/login',
       routes: {
         '/login': (_) => const LoginView(),
+        '/face': (_) => const FaceCheckView(),
         '/home': (_) => const HomeView(),
       },
     );

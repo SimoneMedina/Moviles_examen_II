@@ -17,7 +17,7 @@ class LoginView extends StatefulWidget {
 class _LoginViewState extends State<LoginView> {
   final _controller = TextEditingController();
   late final AuthViewModel _vm;
-  bool _navigated = false;
+  AuthStatus _lastStatus = AuthStatus.initial;
 
   @override
   void initState() {
@@ -27,9 +27,12 @@ class _LoginViewState extends State<LoginView> {
   }
 
   void _onChange() {
-    if (_vm.status == AuthStatus.authenticated && !_navigated && mounted) {
-      _navigated = true;
-      Navigator.of(context).pushReplacementNamed('/home');
+    final entering =
+        _vm.status == AuthStatus.awaitingFace &&
+        _lastStatus != AuthStatus.awaitingFace;
+    _lastStatus = _vm.status;
+    if (entering && mounted) {
+      Navigator.of(context).pushNamed('/face');
     }
   }
 
@@ -44,7 +47,7 @@ class _LoginViewState extends State<LoginView> {
   Widget build(BuildContext context) {
     final vm = context.watch<AuthViewModel>();
     final locked = vm.status == AuthStatus.locked;
-    final awaitingRetry = vm.status == AuthStatus.biometricPending;
+    final awaitingRetry = vm.status == AuthStatus.facePending;
     final codeEditable = !vm.isBusy && !locked && !awaitingRetry;
 
     return Scaffold(
@@ -101,7 +104,7 @@ class _LoginViewState extends State<LoginView> {
                   const SizedBox(height: 16),
                   if (awaitingRetry) ...[
                     FilledButton.icon(
-                      onPressed: vm.retryBiometric,
+                      onPressed: vm.retryFace,
                       icon: const Icon(Icons.face),
                       label: const Text('Reintentar reconocimiento facial'),
                     ),

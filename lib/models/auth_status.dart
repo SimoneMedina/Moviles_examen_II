@@ -1,8 +1,8 @@
 enum AuthStatus {
   initial,
   validatingCode,
-  awaitingBiometric,
-  biometricPending,
+  awaitingFace,
+  facePending,
   authenticated,
   locked,
 }
